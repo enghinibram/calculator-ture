@@ -1409,7 +1409,10 @@ async function confirmPdfEmail() {
     return;
   }
   registerPdfEmail(email);
-  await savePdfEmailToSupabase(email);
+  // Lista pdf_subscribers e pentru noutăți: salvăm emailul doar cu acordul bifat.
+  // Exportul și perioada gratuită (localStorage) nu depind de căsuță.
+  const consent = document.getElementById('pdf-news-consent');
+  if (consent && consent.checked) await savePdfEmailToSupabase(email);
   closePdfModal();
   generateAndDownloadPdf();
 }
@@ -1468,6 +1471,13 @@ async function submitEmailCapture() {
 
   if (!isValidEmail(email)) {
     errEl.textContent = 'Te rog introdu un email valid.';
+    errEl.style.display = 'block';
+    return;
+  }
+  // Acordul e obligatoriu: lista email_leads e doar pentru noutăți
+  const consent = document.getElementById('email-capture-consent');
+  if (!consent || !consent.checked) {
+    errEl.textContent = 'Bifează acordul ca să te putem anunța.';
     errEl.style.display = 'block';
     return;
   }

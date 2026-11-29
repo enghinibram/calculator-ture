@@ -59,8 +59,9 @@
       <strong>Notificări push (Premium)</strong> — dacă activezi reminderele înainte de tură, salvăm în tabelul <code>push_subscriptions</code>: ID-ul contului, adresa abonamentului push (endpoint) și cheile tehnice ale abonamentului (p256dh și auth). O sarcină automată rulează în fiecare oră, citește setările de ture și statusul Premium, trimite notificarea și notează în <code>push_reminder_log</code> ID-ul contului, data turei și ora trimiterii (ca să nu primești același reminder de două ori). Abonamentele care nu mai funcționează sunt șterse automat.
     </li>
     <li>
-      <strong>Liste de email</strong> — dacă îți lași emailul în pop-up-ul care apare după un calcul, salvăm în <code>email_leads</code> adresa de email, data și sursa (pop-up-ul din calculator). Dacă îți lași emailul pentru exportul PDF, salvăm în <code>pdf_subscribers</code> adresa de email și data; emailul și data rămân și în browserul tău. Folosim aceste adrese ca să te anunțăm despre noutățile aplicației și despre remindere.
-      În prezent, aceste formulare nu au o căsuță separată de consimțământ; adăugăm una.
+      <strong>Liste de email</strong> — dacă îți lași emailul în pop-up-ul care apare după un calcul, salvăm în <code>email_leads</code> adresa de email, data și sursa (pop-up-ul din calculator). Îți trimitem emailuri despre noutățile aplicației doar dacă ai bifat căsuța de acord din formular.
+      La exportul PDF, emailul este necesar pentru export și rămâne în browserul tău, împreună cu data; căsuța pentru noutăți este opțională, iar în <code>pdf_subscribers</code> salvăm adresa de email și data doar dacă ai bifat-o.
+      Adresele salvate înainte de introducerea căsuței nu au acordul înregistrat și nu le trimitem noutăți.
     </li>
     <!-- TODO: update after payment platform migration (Lemon Squeezy stops 2027-03-31) -->
     <li>
@@ -76,7 +77,7 @@
     <li>Exportul în calendar — doar ca să-ți livrăm fișierul cerut.</li>
     <li>GA4 — ca să înțelegem cum este folosit site-ul și ce funcții merită îmbunătățite (consimțământ).</li>
     <li>Notificări push și Premium — ca să-ți livrăm serviciul plătit (executarea contractului).</li>
-    <li>Listele de email — ca să-ți trimitem noutăți și remindere despre aplicație.</li>
+    <li>Listele de email — ca să-ți trimitem noutăți despre aplicație, doar cu acordul tău (căsuța bifată în formular).</li>
   </ul>
 
   <h2>4. Zilele de concediu medical</h2>
@@ -103,7 +104,7 @@
     În plus, un service worker păstrează în cache fișierele aplicației, ca să pornească și fără internet. Cache-ul nu conține datele tale.
   </p>
   <p>
-    <strong>Retragerea consimțământului pentru cookies:</strong> după ce ai ales o dată în banner, acesta nu mai apare. Ca să-ți retragi acordul, șterge datele site-ului din browser (de exemplu Setări → Confidențialitate → Șterge datele site-ului). Bannerul va apărea din nou la următoarea vizită, iar acolo poți alege „Refuz”. Atenție: ștergerea datelor site-ului șterge și calendarul salvat doar în browser, dacă nu ai cont.
+    <strong>Retragerea consimțământului pentru cookies:</strong> Poți schimba oricând alegerea din linkul «Setări cookies» din subsolul aplicației; dacă refuzi, ștergem cookie-urile Google Analytics și oprim colectarea.
   </p>
 
   <h2>6. Cât timp păstrăm datele</h2>
