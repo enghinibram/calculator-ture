@@ -4,5 +4,13 @@
       "path": "/api/cron/run-compliance-check",
       "schedule": "0 5 * * *"
     }
+  ],
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    }
   ]
 }
