@@ -777,7 +777,9 @@ function classifyDay(dateObj) {
 
 // Dubla = o singură zi lucrată plătită payPerShift × doubleMultiplier, fie peste
 // o tură existentă, fie pe o zi liberă (chemat la muncă). Pe CO/CM e ignorată
-// (păstrată în date). Orele dublei apar doar la ore suplimentare.
+// (păstrată în date). Orele dublei se adaugă la orele pontate (orePontate), deci
+// și la „ore extra”: peste o tură, o dublă de N ore înseamnă N ore în plus față de
+// tură (12h + 12h = 24h lucrate), la fel ca în exportul .ics.
 function computeMonth(year, month) {
   const days  = new Date(year, month + 1, 0).getDate();
   const oreZi = getOrePerZi();
@@ -802,6 +804,9 @@ function computeMonth(year, month) {
     }
   }
 
+  // Ore pontate = ture + CO + CM + orele dublelor (peste tură sau pe zi liberă)
+  r.orePontate = r.oreLucrate + r.oreCo + r.oreCm + r.oreSuplDuble;
+
   r.salariu = payPerShift == null
     ? null // plata necompletată → fără sumă
     : r.tureNormale * payPerShift + r.duble * payPerShift * doubleMultiplier;
@@ -814,7 +819,7 @@ function recalc() {
   const month = viewMonth;
   const m = computeMonth(year, month);
 
-  const totalPontat = m.oreLucrate + m.oreCo + m.oreCm;
+  const totalPontat = m.orePontate;
   const norma = getNorma(year, month);
   const extra = totalPontat - norma;
 
