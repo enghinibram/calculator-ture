@@ -155,17 +155,17 @@
     document.getElementById("cookie-banner").style.display = "none";
   }
   function loadGA() {
+    // Stub-ul gtag e definit imediat după consimțământ, ca evenimentele trimise înainte de
+    // încărcarea gtag.js să stea în dataLayer și să fie trimise când scriptul se încarcă.
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    window.gtag = gtag;
+    gtag("js", new Date());
+    gtag("config", "G-G2M9C9JKJE");
     var s = document.createElement("script");
     s.async = true;
     s.src = "https://www.googletagmanager.com/gtag/js?id=G-G2M9C9JKJE";
     document.head.appendChild(s);
-    s.onload = function() {
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      window.gtag = gtag;
-      gtag("js", new Date());
-      gtag("config", "G-G2M9C9JKJE");
-    };
   }
   (function() {
     var c = localStorage.getItem("cookie_consent");
