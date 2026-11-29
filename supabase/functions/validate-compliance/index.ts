@@ -230,19 +230,58 @@ function getISOWeekKey(date: Date): string {
 }
 
 // -----------------------------------------------------------------
+// Autentificare cron: comparație în timp constant. Ambele valori trec
+// prin SHA-256, ca să comparăm mereu buffere de aceeași lungime.
+// -----------------------------------------------------------------
+async function sha256(value: string): Promise<Uint8Array> {
+  const bytes = new TextEncoder().encode(value);
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const [ha, hb] = await Promise.all([sha256(a), sha256(b)]);
+  let diff = 0;
+  for (let i = 0; i < ha.length; i++) diff |= ha[i] ^ hb[i];
+  return diff === 0;
+}
+
+const jsonHeaders = { "Content-Type": "application/json" };
+
+// -----------------------------------------------------------------
 // Handler HTTP (apelat de cron)
 // -----------------------------------------------------------------
 Deno.serve(async (req) => {
-  // Protejează endpoint-ul cu un secret, ca să nu poată fi apelat de oricine
-  const authHeader = req.headers.get("Authorization");
+  // Protejează endpoint-ul cu un secret, ca să nu poată fi apelat de oricine.
+  // Fără secret configurat refuzăm totul — altfel "Bearer undefined" ar trece.
   const cronSecret = Deno.env.get("CRON_SECRET");
-  if (authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret) {
+    console.error("validate-compliance: CRON_SECRET lipsește din secretele funcției — cererea e refuzată.");
+    return new Response(JSON.stringify({ success: false, error: "Internal server error" }), {
+      headers: jsonHeaders,
+      status: 500,
+    });
+  }
+
+  const authHeader = req.headers.get("Authorization");
+  if (authHeader === null || !(await safeEqual(authHeader, `Bearer ${cronSecret}`))) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const result = await runComplianceCheck();
-  return new Response(JSON.stringify(result), {
-    headers: { "Content-Type": "application/json" },
-    status: result.success ? 200 : 500,
-  });
+  try {
+    const result = await runComplianceCheck();
+    if (!result.success) {
+      // Detaliile sunt deja logate în runComplianceCheck; nu le trimitem apelantului.
+      return new Response(JSON.stringify({ success: false, error: "Compliance check failed" }), {
+        headers: jsonHeaders,
+        status: 500,
+      });
+    }
+    return new Response(JSON.stringify(result), { headers: jsonHeaders, status: 200 });
+  } catch (err) {
+    console.error("validate-compliance: eroare neprevăzută", err);
+    return new Response(JSON.stringify({ success: false, error: "Internal server error" }), {
+      headers: jsonHeaders,
+      status: 500,
+    });
+  }
 });
