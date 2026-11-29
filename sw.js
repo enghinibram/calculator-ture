@@ -1,4 +1,4 @@
-const CACHE = 'ture-v67';
+const CACHE = 'ture-v68';
 const ASSETS = [
   '/',
   '/index.html',
