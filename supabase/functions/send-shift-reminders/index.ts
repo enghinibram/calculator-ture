@@ -1,7 +1,8 @@
 // =====================================================================
 // CALCULATORTURE — Edge Function: send-shift-reminders
 // Rulează orar (pg_cron + pg_net) și trimite o notificare push userilor
-// Premium (is_premium=true și push_product_active=true) a căror tură
+// Premium (is_premium=true, push_product_active=true și premium_expires
+// nedepășit) a căror tură
 // începe în următoarele 2-3 ore, conform pattern-ului lor din
 // user_settings + ora de start setată manual (shift_start_time).
 //
@@ -21,9 +22,9 @@ const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // Config VAPID citită și validată la fiecare request (nu la încărcarea
-// modulului): dacă lipsește un secret, funcția răspunde cu un mesaj clar
+// modulului): dacă lipsește un secret, funcția răspunde cu 500 generic
 // în loc să crape workerul pentru orice request, inclusiv cele
-// neautentificate — mult mai ușor de diagnosticat din afară.
+// neautentificate. Motivul exact apare doar în logurile funcției.
 function configureVapidOrThrow() {
   const subject = Deno.env.get("VAPID_SUBJECT");
   const publicKey = Deno.env.get("VAPID_PUBLIC_KEY");
@@ -187,15 +188,18 @@ function isExemptDay(row: { co_days: string | null; cm_days: string | null }, to
   return !!(co && co.has(todayKey)) || !!(cm && cm.has(todayKey));
 }
 
-function getShiftType(
+// Întoarce ziua întreagă din pattern (tip + label), nu doar tipul:
+// tura A (după-amiază) are tipul "noapte" în PATTERNS, așa că textul
+// notificării trebuie ales după label, nu după tip (audit P-2).
+function getShiftDay(
   today: YMD,
   turaType: string,
   startDateStr: string | null,
   customDays: Set<string> | null
-): "zi" | "noapte" | "liber" | null {
+): ShiftDay | null {
   if (turaType === "custom") {
     const key = `${today.y}-${today.m}-${today.d}`;
-    return customDays && customDays.has(key) ? "zi" : "liber";
+    return customDays && customDays.has(key) ? { type: "zi", label: "" } : { type: "liber", label: "" };
   }
   if (!startDateStr) return null;
   const pat = PATTERNS[turaType];
@@ -203,8 +207,32 @@ function getShiftType(
   const start = parseISODateParts(startDateStr);
   const diff = dayDiffYMD(start, today);
   const idx = ((diff % pat.zile.length) + pat.zile.length) % pat.zile.length;
-  return pat.zile[idx].type;
+  return pat.zile[idx];
 }
+
+// Textul notificării, ales după label-ul turei. Fără label cunoscut
+// (ex. zilele custom) cădem pe tip: "noapte" → "de noapte", altfel nimic.
+const SHIFT_LABEL_TEXT: Record<string, string> = {
+  D: "de dimineață ",
+  A: "de după-amiază ",
+  N: "de noapte ",
+  Z: "de zi ",
+  "24": "de 24h ",
+};
+
+function reminderBody(day: ShiftDay, hh: number, mm: number): string {
+  const kind = SHIFT_LABEL_TEXT[day.label] ?? (day.type === "noapte" ? "de noapte " : "");
+  return `⏰ Tura ta ${kind}începe azi la ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}.`;
+}
+
+// Premium activ = premium_expires setat și în viitor. Un premium_expires
+// gol e tratat ca expirat, la fel ca în checkPremiumStatus() din app.js.
+function isPremiumNotExpired(row: { premium_expires: string | null }, now: Date): boolean {
+  if (!row.premium_expires) return false;
+  return new Date(row.premium_expires).getTime() > now.getTime();
+}
+
+const GENERIC_ERROR = "Internal server error";
 
 // -----------------------------------------------------------------
 // Utilitare de fus orar — totul calculat explicit prin Intl cu
@@ -256,12 +284,17 @@ async function runReminders() {
   // filtrul de mai jos poate fi simplificat la doar is_premium.
   const { data: premiumUsers, error: puErr } = await supabase
     .from("premium_status")
-    .select("user_id")
+    .select("user_id, premium_expires")
     .eq("is_premium", true)
     .eq("push_product_active", true);
-  if (puErr) return { success: false, error: puErr.message };
+  if (puErr) {
+    console.error("premium_status query failed", { code: puErr.code, message: puErr.message });
+    return { success: false, error: GENERIC_ERROR };
+  }
 
-  const premiumIds = (premiumUsers ?? []).map((p: { user_id: string }) => p.user_id);
+  const premiumIds = (premiumUsers ?? [])
+    .filter((p: { premium_expires: string | null }) => isPremiumNotExpired(p, now))
+    .map((p: { user_id: string }) => p.user_id);
   if (premiumIds.length === 0) return { success: true, checked: 0, sent: 0 };
 
   const { data: settingsRows, error: usErr } = await supabase
@@ -269,7 +302,10 @@ async function runReminders() {
     .select("user_id, tura_type, start_date, custom_days, co_days, cm_days, shift_start_time")
     .in("user_id", premiumIds)
     .not("shift_start_time", "is", null);
-  if (usErr) return { success: false, error: usErr.message };
+  if (usErr) {
+    console.error("user_settings query failed", { code: usErr.code, message: usErr.message });
+    return { success: false, error: GENERIC_ERROR };
+  }
   if (!settingsRows || settingsRows.length === 0) return { success: true, checked: 0, sent: 0 };
 
   const userIds = settingsRows.map((r: { user_id: string }) => r.user_id);
@@ -277,7 +313,10 @@ async function runReminders() {
     .from("push_subscriptions")
     .select("id, user_id, endpoint, p256dh, auth_key")
     .in("user_id", userIds);
-  if (subErr) return { success: false, error: subErr.message };
+  if (subErr) {
+    console.error("push_subscriptions query failed", { code: subErr.code, message: subErr.message });
+    return { success: false, error: GENERIC_ERROR };
+  }
 
   type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth_key: string };
   const subsByUser = new Map<string, Sub[]>();
@@ -298,13 +337,13 @@ async function runReminders() {
 
     if (isExemptDay(row, todayKey)) continue; // CO/CM azi
 
-    const shiftType = getShiftType(
+    const shiftDay = getShiftDay(
       today,
       row.tura_type,
       row.start_date,
       parseSet(row.custom_days)
     );
-    if (shiftType !== "zi" && shiftType !== "noapte") continue;
+    if (!shiftDay || (shiftDay.type !== "zi" && shiftDay.type !== "noapte")) continue;
 
     const [hh, mm] = String(row.shift_start_time).split(":").map(Number);
     const shiftStartUTC = zonedTimeToUtc(today.y, today.m, today.d, hh, mm, TIMEZONE);
@@ -333,7 +372,7 @@ async function runReminders() {
 
     const payload = JSON.stringify({
       title: "Calculator Ture",
-      body: `⏰ Tura ta ${shiftType === "noapte" ? "de noapte " : ""}începe azi la ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}.`,
+      body: reminderBody(shiftDay, hh, mm),
       url: "/",
     });
 
@@ -403,7 +442,8 @@ Deno.serve(async (req) => {
   try {
     configureVapidOrThrow();
   } catch (err) {
-    return new Response(JSON.stringify({ success: false, error: (err as Error).message }), {
+    console.error("VAPID config error", { message: (err as Error).message });
+    return new Response(JSON.stringify({ success: false, error: GENERIC_ERROR }), {
       headers: { "Content-Type": "application/json" },
       status: 500,
     });
