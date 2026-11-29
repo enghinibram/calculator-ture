@@ -18,6 +18,7 @@
     .privacy-wrap h2 { font-size: 1.1rem; margin-top: 2rem; margin-bottom: 0.5rem; }
     .privacy-wrap p, .privacy-wrap li { color: var(--text, #333); }
     .privacy-wrap a { color: #1D9E75; }
+    .privacy-wrap code { font-size: 13px; background: rgba(0,0,0,0.06); padding: 1px 5px; border-radius: 4px; }
     .back-link { display: inline-block; margin-bottom: 2rem; color: #1D9E75; text-decoration: none; font-weight: 600; }
     .back-link:hover { text-decoration: underline; }
     .updated { font-size: 13px; color: #888; margin-bottom: 2rem; }
@@ -27,7 +28,7 @@
 <div class="privacy-wrap">
   <a class="back-link" href="/">← Înapoi la calculator</a>
   <h1>Politică de Confidențialitate</h1>
-  <p class="updated">Ultima actualizare: iunie 2026</p>
+  <p class="updated">Ultima actualizare: 30 noiembrie 2026</p>
 
   <h2>1. Cine suntem</h2>
   <p>
@@ -35,51 +36,113 @@
   </p>
 
   <h2>2. Ce date colectăm</h2>
-  <p>Site-ul colectează date în două moduri:</p>
+  <p>Mai jos este tot ce colectează aplicația, grupat după funcția care folosește datele.</p>
   <ul>
-    <li><strong>Date tehnice anonime</strong> — prin Google Analytics 4 (GA4), dacă accepți cookies: pagini vizitate, durata sesiunii, tipul de dispozitiv, țara de origine. Aceste date sunt anonimizate și nu te identifică personal.</li>
-    <li><strong>Date de cont (opțional)</strong> — dacă alegi să îți creezi un cont prin Supabase: adresa de email și setările de tură salvate. Parola este stocată criptat. Nu stocăm date financiare.</li>
+    <li>
+      <strong>Fără cont</strong> — calendarul de ture pe care îl completezi (aceleași câmpuri ca la cont, vezi mai jos) se salvează <strong>doar în browserul tău</strong> (localStorage). Aceste date nu ne sunt trimise.
+    </li>
+    <li>
+      <strong>Cont (opțional)</strong> — dacă îți creezi cont, folosim Supabase Auth pentru adresa de email și parolă. Parola este stocată de Supabase sub formă de hash, nu în clar. În baza de date Supabase (tabelul <code>user_settings</code>) salvăm setările tale:
+      data de start a tiparului de ture, tipul de tură, zilele de concediu de odihnă (CO), zilele de concediu medical (CM), zilele și orele personalizate, ora de start a turei, turele duble, plata pe tură (lei), multiplicatorul pentru duble și setările de alarmă pentru exportul în calendar.
+      O copie a acestor setări rămâne și în browser (cheia <code>ture-state:&lt;id-ul contului&gt;</code>) și se șterge când te deloghezi.
+    </li>
+    <li>
+      <strong>Export în calendar pe iPhone</strong> — în Safari pe iPhone, fișierul .ics cu turele tale este trimis către propria noastră funcție <code>/api/ics</code> (găzduită pe Vercel), care îl întoarce imediat browserului, ca să se deschidă importul în Calendar. Fișierul nu este stocat.
+    </li>
+    <li>
+      <strong>Google Analytics 4 (GA4)</strong> — se încarcă <strong>doar după ce accepți cookies</strong> în bannerul de pe site. Colectează paginile vizitate, durata sesiunii, tipul de dispozitiv și țara, plus aproximativ 15 evenimente proprii: calcul făcut, export în calendar, afișarea pop-up-ului de email și lăsarea emailului, interacțiunea cu bannerul 2027, click pe „upgrade”, începerea plății, crearea contului și evenimente din mini-jocul din aplicație.
+      Nu trimitem către Google ID-ul contului tău. Datele GA4 <strong>nu sunt anonime, ci pseudonime</strong>: Google le leagă de un identificator al browserului (client_id, din cookie-ul <code>_ga</code>).
+      Conform documentației Google, Google Analytics prelucrează și adresa IP a dispozitivului tău.
+      Când pornești o plată, adăugăm acest client_id la linkul de plată. Platforma de plată ni-l trimite înapoi la confirmare, iar serverul nostru trimite atunci către GA4 un eveniment „plată confirmată” legat de același client_id. Astfel, în GA4 se poate vedea că browserul respectiv a făcut o plată (planul ales), dar nu și emailul sau numele tău.
+    </li>
+    <li>
+      <strong>Notificări push (Premium)</strong> — dacă activezi reminderele înainte de tură, salvăm în tabelul <code>push_subscriptions</code>: ID-ul contului, adresa abonamentului push (endpoint) și cheile tehnice ale abonamentului (p256dh și auth). O sarcină automată rulează în fiecare oră, citește setările de ture și statusul Premium, trimite notificarea și notează în <code>push_reminder_log</code> ID-ul contului, data turei și ora trimiterii (ca să nu primești același reminder de două ori). Abonamentele care nu mai funcționează sunt șterse automat.
+    </li>
+    <li>
+      <strong>Liste de email</strong> — dacă îți lași emailul în pop-up-ul care apare după un calcul, salvăm în <code>email_leads</code> adresa de email, data și sursa (pop-up-ul din calculator). Dacă îți lași emailul pentru exportul PDF, salvăm în <code>pdf_subscribers</code> adresa de email și data; emailul și data rămân și în browserul tău. Folosim aceste adrese ca să te anunțăm despre noutățile aplicației și despre remindere.
+      În prezent, aceste formulare nu au o căsuță separată de consimțământ; adăugăm una.
+    </li>
+    <!-- TODO: update after payment platform migration (Lemon Squeezy stops 2027-03-31) -->
+    <li>
+      <strong>Plăți (Premium)</strong> — plățile sunt procesate de <strong>Lemon Squeezy</strong>, care este vânzătorul înregistrat (merchant of record). Datele cardului și datele de facturare rămân la Lemon Squeezy; noi nu le primim.
+      La fiecare schimbare a abonamentului, serverul nostru primește de la Lemon Squeezy: emailul, statusul abonamentului, planul, datele de reînnoire sau de încheiere și ID-ul abonamentului. Pe baza emailului găsim contul tău și salvăm în tabelul <code>premium_status</code>: ID-ul contului, planul, dacă ești Premium, data expirării, data de început a abonamentului, ID-ul abonamentului Lemon Squeezy și dacă ai acces la notificările push.
+    </li>
+    <!-- /TODO -->
   </ul>
 
   <h2>3. De ce colectăm aceste date</h2>
   <ul>
-    <li>GA4 — pentru a înțelege cum este folosit site-ul și a îmbunătăți funcționalitățile (interes legitim / consimțământ).</li>
-    <li>Contul Supabase — pentru a salva tiparul tău de tură între sesiuni (executarea unui contract/serviciu).</li>
+    <li>Contul și setările de ture — ca să-ți păstrăm calendarul între sesiuni și dispozitive (executarea serviciului cerut de tine).</li>
+    <li>Exportul în calendar — doar ca să-ți livrăm fișierul cerut.</li>
+    <li>GA4 — ca să înțelegem cum este folosit site-ul și ce funcții merită îmbunătățite (consimțământ).</li>
+    <li>Notificări push și Premium — ca să-ți livrăm serviciul plătit (executarea contractului).</li>
+    <li>Listele de email — ca să-ți trimitem noutăți și remindere despre aplicație.</li>
   </ul>
 
-  <h2>4. Cookies</h2>
+  <h2>4. Zilele de concediu medical</h2>
   <p>
-    Folosim cookies de analiză (Google Analytics) <strong>doar dacă accepți</strong> prin bannerul de pe site. Poți retrage consimțământul oricând ștergând datele din browser (Settings → Clear site data) sau refuzând la vizita viitoare.
+    Zilele de concediu medical (CM) pe care le marchezi sunt salvate ca parte din calendarul tău de ture, doar ca să fie calculate corect orele lunii. Nu salvăm motivul concediului sau alte informații medicale și nu folosim aceste zile în niciun alt scop.
   </p>
-  <p>Nu folosim cookies publicitare sau de tracking terț în alte scopuri.</p>
 
-  <h2>5. Cât timp păstrăm datele</h2>
+  <h2>5. Cookies și stocare în browser</h2>
+  <p>
+    Aplicația nu setează cookies proprii. Google Analytics setează cookie-urile <code>_ga</code> și <code>_ga_&lt;id&gt;</code> <strong>doar dacă accepți</strong> prin bannerul de pe site. Nu folosim cookies publicitare.
+  </p>
+  <p>Aplicația folosește stocarea locală a browserului (localStorage și sessionStorage) pentru:</p>
   <ul>
-    <li>Date GA4 — 14 luni (setare implicită Google Analytics).</li>
-    <li>Date cont Supabase — cât timp contul este activ. Poți solicita ștergerea oricând.</li>
+    <li>alegerea ta din bannerul de cookies (<code>cookie_consent</code>);</li>
+    <li>sesiunea de autentificare Supabase, dacă ai cont;</li>
+    <li>calendarul de ture și datele de plată pe tură (<code>ture-state:…</code>, <code>ture-duble</code>);</li>
+    <li>luna afișată ultima dată, păstrată 24 de ore (<code>ture-view</code>);</li>
+    <li>tema deschisă/întunecată (<code>ture-theme</code>);</li>
+    <li>emailul și data înregistrării pentru exportul PDF (<code>ture-pdf-email</code>, <code>ture-pdf-date</code>);</li>
+    <li>faptul că ai văzut sau ai închis pop-up-ul de email și bannerele (<code>email_capture_seen</code>, <code>premium_banner_dismissed</code>, <code>banner_2027_dismissed</code>, <code>banner_2027_afisat</code>);</li>
+    <li>progresul din mini-jocul din aplicație (<code>ture-game</code>).</li>
+  </ul>
+  <p>
+    În plus, un service worker păstrează în cache fișierele aplicației, ca să pornească și fără internet. Cache-ul nu conține datele tale.
+  </p>
+  <p>
+    <strong>Retragerea consimțământului pentru cookies:</strong> după ce ai ales o dată în banner, acesta nu mai apare. Ca să-ți retragi acordul, șterge datele site-ului din browser (de exemplu Setări → Confidențialitate → Șterge datele site-ului). Bannerul va apărea din nou la următoarea vizită, iar acolo poți alege „Refuz”. Atenție: ștergerea datelor site-ului șterge și calendarul salvat doar în browser, dacă nu ai cont.
+  </p>
+
+  <h2>6. Cât timp păstrăm datele</h2>
+  <ul>
+    <li>Date GA4 — 14 luni (setarea de păstrare din Google Analytics).</li>
+    <li>Contul și setările de ture — cât timp există contul.</li>
+    <li>Datele din browser — până te deloghezi (pentru copia contului) sau până ștergi datele site-ului.</li>
+    <li>Listele de email (<code>email_leads</code>, <code>pdf_subscribers</code>), jurnalul de remindere (<code>push_reminder_log</code>) și statusul Premium (<code>premium_status</code>) — stabilim în prezent o perioadă de păstrare. Până atunci, le ștergem la cerere: scrie-ne la <a href="mailto:contact@calculatorture.ro">contact@calculatorture.ro</a>.</li>
   </ul>
 
-  <h2>6. Cu cine partajăm datele</h2>
-  <p>Nu vindem și nu partajăm datele tale cu terți, cu excepția furnizorilor de servicii folosiți:</p>
+  <h2>7. Cu cine partajăm datele</h2>
+  <p>Nu vindem datele tale. Le primesc doar furnizorii de care avem nevoie ca aplicația să funcționeze:</p>
   <ul>
-    <li><strong>Google Analytics</strong> — analiză trafic (<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">politică Google</a>)</li>
-    <li><strong>Supabase</strong> — stocare cont (<a href="https://supabase.com/privacy" target="_blank" rel="noopener">politică Supabase</a>)</li>
-    <li><strong>GitHub Pages / Cloudflare</strong> — hosting și CDN</li>
+    <li><strong>Supabase</strong> — autentificare și baza de date (<a href="https://supabase.com/privacy" target="_blank" rel="noopener">politică Supabase</a>)</li>
+    <li><strong>Vercel</strong> — găzduirea site-ului și a funcțiilor <code>/api</code> (<a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener">politică Vercel</a>)</li>
+    <li><strong>Cloudflare</strong> — serviciul DNS al domeniului calculatorture.ro (nu servește conținutul site-ului)</li>
+    <li><strong>jsDelivr</strong> — rețeaua (CDN) de pe care browserul încarcă biblioteca Supabase</li>
+    <li><strong>Google</strong> — Google Analytics, doar după consimțământ (<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">politică Google</a>)</li>
+    <!-- TODO: update after payment platform migration (Lemon Squeezy stops 2027-03-31) -->
+    <li><strong>Lemon Squeezy</strong> — platforma de plată și vânzătorul înregistrat pentru abonamentele Premium (<a href="https://www.lemonsqueezy.com/privacy" target="_blank" rel="noopener">politică Lemon Squeezy</a>)</li>
+    <!-- /TODO -->
+    <li><strong>Serviciul push al browserului</strong> (Google, Apple sau Mozilla, în funcție de browser) — livrează notificările push, dacă le activezi</li>
   </ul>
+  <p>Unii dintre acești furnizori pot prelucra date și în afara Spațiului Economic European.</p>
 
-  <h2>7. Drepturile tale (GDPR)</h2>
+  <h2>8. Drepturile tale (GDPR)</h2>
   <p>Conform Regulamentului UE 2016/679, ai dreptul la:</p>
   <ul>
     <li>Acces la datele tale</li>
     <li>Rectificarea datelor incorecte</li>
-    <li>Ștergerea datelor ("dreptul de a fi uitat")</li>
+    <li>Ștergerea datelor („dreptul de a fi uitat”)</li>
     <li>Opoziție față de prelucrare</li>
     <li>Portabilitatea datelor</li>
+    <li>Retragerea consimțământului, oricând</li>
   </ul>
-  <p>Pentru orice solicitare, scrie la: <a href="mailto:contact@calculatorture.ro">contact@calculatorture.ro</a></p>
+  <p>Pentru orice solicitare, inclusiv ștergerea contului, ștergerea emailului din liste sau retragerea consimțământului, scrie la: <a href="mailto:contact@calculatorture.ro">contact@calculatorture.ro</a></p>
   <p>Ai de asemenea dreptul de a depune o plângere la <strong>ANSPDCP</strong> (<a href="https://www.dataprotection.ro" target="_blank" rel="noopener">dataprotection.ro</a>).</p>
 
-  <h2>8. Modificări</h2>
+  <h2>9. Modificări</h2>
   <p>Această politică poate fi actualizată. Data ultimei modificări este afișată în antetul paginii.</p>
 </div>
 </body>
