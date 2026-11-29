@@ -1655,6 +1655,9 @@ function isOnScreen(el) {
 }
 
 function trackBanner2027Shown() {
+  // Fără gtag (consimțământ refuzat sau încă neacordat) nu marcăm nimic, ca un apel ulterior
+  // din updateBanner2027() să poată trimite evenimentul.
+  if (typeof window.gtag !== 'function') return;
   try {
     if (sessionStorage.getItem(BANNER_2027_SESSION_KEY)) return;
     sessionStorage.setItem(BANNER_2027_SESSION_KEY, '1');
@@ -1662,7 +1665,7 @@ function trackBanner2027Shown() {
     if (banner2027TrackedHere) return;
   }
   banner2027TrackedHere = true;
-  if (typeof window.gtag === 'function') gtag('event', 'banner_2027_afisat');
+  gtag('event', 'banner_2027_afisat');
 }
 
 function updateBanner2027() {
