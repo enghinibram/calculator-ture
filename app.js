@@ -1365,9 +1365,15 @@ function registerPdfEmail(email) {
 }
 
 async function savePdfEmailToSupabase(email) {
+  // Insert simplu, nu upsert: rolul anon are doar politică de INSERT pe pdf_subscribers,
+  // iar upsert-ul (on_conflict) e refuzat cu 401. Duplicatul (23505) = emailul e deja
+  // în listă → succes. Orice altă eroare doar se loghează: nu blochează exportul PDF.
   try {
-    await sb.from('pdf_subscribers').upsert({ email, registered_at: new Date().toISOString() }, { onConflict: 'email' });
-  } catch(e) { /* non-critical */ }
+    const { error } = await sb.from('pdf_subscribers').insert({ email, registered_at: new Date().toISOString() });
+    if (error && error.code !== '23505') console.error('Eroare salvare email PDF:', error);
+  } catch (err) {
+    console.error('Eroare salvare email PDF:', err);
+  }
 }
 
 function tryExportPdf() {

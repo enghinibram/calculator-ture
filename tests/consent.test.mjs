@@ -125,19 +125,28 @@ test('email capture: email invalid → nimic salvat, chiar cu căsuța bifată',
 // ---------------------------------------------------------------------------
 // Pop-up-ul de export PDF (pdf_subscribers)
 // ---------------------------------------------------------------------------
-function setupPdf({ consent = false } = {}) {
+function setupPdf({ consent = false, error = null, throws = false } = {}) {
   const els = {
     'pdf-email-input': el({ value: 'ion@example.com' }),
     'pdf-modal-error': el(),
     'pdf-news-consent': el({ checked: consent }),
     'pdf-modal': el({ style: { display: 'flex' } }),
   };
-  const sb = fakeSb();
+  const sb = fakeSb(error);
+  if (throws) {
+    // eroare de rețea: insert-ul aruncă în loc să întoarcă { error }
+    sb.from = table => ({
+      insert: async row => { sb.calls.push({ table, op: 'insert', row }); throw new TypeError('Failed to fetch'); },
+      upsert: async (row, opts) => { sb.calls.push({ table, op: 'upsert', row, opts }); throw new TypeError('Failed to fetch'); },
+    });
+  }
+  const logged = [];
   const ctx = {
     document: { getElementById: id => els[id] || null },
     localStorage: fakeStorage(),
     sb,
     currentUser: null,
+    console: { error: (...a) => logged.push(a) },
   };
   vm.createContext(ctx);
   ctx.window = ctx;
@@ -145,7 +154,7 @@ function setupPdf({ consent = false } = {}) {
   let exports = 0;
   ctx.generateAndDownloadPdf = () => { exports++; }; // fără print real
   return {
-    ctx, els, sb,
+    ctx, els, sb, logged,
     exports: () => exports,
     confirm: () => vm.runInContext('confirmPdfEmail()', ctx),
   };
@@ -163,14 +172,47 @@ test('PDF: căsuța nebifată → exportul rulează, emailul e în localStorage,
   assert.equal(vm.runInContext('canExportPdfFree()', t.ctx), true);
 });
 
-test('PDF: căsuța bifată → upsert în pdf_subscribers și exportul rulează', async () => {
+test('PDF: căsuța bifată → un singur insert (nu upsert) în pdf_subscribers, aceleași câmpuri, exportul rulează', async () => {
   const t = setupPdf({ consent: true });
   await t.confirm();
   assert.equal(t.sb.calls.length, 1);
   assert.equal(t.sb.calls[0].table, 'pdf_subscribers');
+  assert.equal(t.sb.calls[0].op, 'insert');
+  assert.deepEqual(Object.keys(t.sb.calls[0].row).sort(), ['email', 'registered_at']);
   assert.equal(t.sb.calls[0].row.email, 'ion@example.com');
+  assert.ok(!Number.isNaN(Date.parse(t.sb.calls[0].row.registered_at)));
   assert.equal(t.exports(), 1);
   assert.equal(t.ctx.localStorage.getItem('ture-pdf-email'), 'ion@example.com');
+  assert.equal(t.logged.length, 0);
+});
+
+test('PDF: duplicat (23505) → tratat ca succes, fără log de eroare, exportul rulează', async () => {
+  const t = setupPdf({ consent: true, error: { code: '23505' } });
+  await t.confirm();
+  assert.equal(t.sb.calls.length, 1);
+  assert.equal(t.sb.calls[0].op, 'insert');
+  assert.equal(t.logged.length, 0);
+  assert.equal(t.exports(), 1);
+});
+
+test('PDF: altă eroare Supabase → logată, fără excepție, exportul rulează', async () => {
+  const t = setupPdf({ consent: true, error: { code: '42501', message: 'permission denied' } });
+  await t.confirm();
+  assert.equal(t.logged.length, 1);
+  assert.equal(t.exports(), 1);
+  assert.equal(t.els['pdf-modal'].style.display, 'none');
+  assert.equal(t.ctx.localStorage.getItem('ture-pdf-email'), 'ion@example.com');
+});
+
+test('PDF: eroare de rețea (insert aruncă) → logată, fără excepție, exportul rulează', async () => {
+  const t = setupPdf({ consent: true, throws: true });
+  await t.confirm();
+  assert.equal(t.logged.length, 1);
+  assert.equal(t.exports(), 1);
+});
+
+test('app.js: pdf_subscribers nu mai folosește upsert', () => {
+  assert.ok(!/from\('pdf_subscribers'\)\s*\.upsert/.test(APP));
 });
 
 // ---------------------------------------------------------------------------
