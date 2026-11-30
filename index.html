@@ -106,7 +106,7 @@
   <!-- ===== COOKIE BANNER GDPR ===== -->
   <div id="cookie-banner">
     <div class="cookie-text">
-      🍪 Folosim Google Analytics pentru a înțelege cum e folosit site-ul. Nu stocăm date personale fără acordul tău.
+      🍪 Folosim Google Analytics doar dacă accepți. Calendarul rămâne în browserul tău; emailul îl salvăm doar dacă ni-l lași tu.
       <a href="/privacy.html" target="_blank">Politică confidențialitate</a>
     </div>
     <div class="cookie-actions">
@@ -145,16 +145,43 @@
   </style>
 
   <script>
+  var GA_ID = "G-G2M9C9JKJE";
   function acceptCookies() {
     localStorage.setItem("cookie_consent", "accepted");
     document.getElementById("cookie-banner").style.display = "none";
     loadGA();
   }
   function rejectCookies() {
+    var wasAccepted = localStorage.getItem("cookie_consent") === "accepted";
     localStorage.setItem("cookie_consent", "rejected");
     document.getElementById("cookie-banner").style.display = "none";
+    if (wasAccepted) {
+      // Flagul oficial de opt-out GA: gtag.js deja încărcat nu mai trimite nimic
+      window["ga-disable-" + GA_ID] = true;
+      clearGaCookies();
+      // gtag.js și stub-ul rămân în memorie până la reîncărcare; datele de ture sunt în localStorage
+      location.reload();
+    }
+  }
+  // Redeschide bannerul, ca alegerea să poată fi schimbată (link „Setări cookies” din subsol)
+  function openCookieSettings() {
+    document.getElementById("cookie-banner").style.display = "flex";
+  }
+  // Șterge _ga și _ga_<id>. Un cookie se șterge doar cu același domain și path cu care a fost
+  // setat; GA4 („auto”) îl pune de regulă pe .calculatorture.ro, deci încercăm toate variantele.
+  function clearGaCookies() {
+    var names = ["_ga", "_ga_" + GA_ID.replace(/^G-/, "")];
+    var domains = ["", location.hostname, "app.calculatorture.ro", ".calculatorture.ro"];
+    names.forEach(function (n) {
+      domains.forEach(function (d) {
+        document.cookie = n + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/" + (d ? "; domain=" + d : "");
+      });
+    });
   }
   function loadGA() {
+    // Apelat de două ori (accept după „Setări cookies”) ar adăuga gtag.js de două ori
+    if (window.__gaLoaded) return;
+    window.__gaLoaded = true;
     // Stub-ul gtag e definit imediat după consimțământ, ca evenimentele trimise înainte de
     // încărcarea gtag.js să stea în dataLayer și să fie trimise când scriptul se încarcă.
     window.dataLayer = window.dataLayer || [];
@@ -212,6 +239,10 @@
       <p class="auth-sub" id="pdf-modal-sub">Introdu adresa ta de email și primești 1 an de export PDF gratuit.</p>
       <div id="pdf-modal-error" class="auth-error" style="display:none"></div>
       <input type="email" id="pdf-email-input" placeholder="Email" class="auth-input" />
+      <label class="consent-check">
+        <input type="checkbox" id="pdf-news-consent" />
+        <span>Vreau și emailuri despre noutățile aplicației. <a href="/privacy.html" target="_blank" rel="noopener">Detalii</a></span>
+      </label>
       <button class="auth-btn" onclick="confirmPdfEmail()">Activează gratuit</button>
       <button class="auth-btn ghost" onclick="closePdfModal()">Anulează</button>
     </div>
@@ -603,6 +634,7 @@
 
       <p class="app-footer-links" style="margin-top:1.5rem; padding-top:1rem; border-top:1px solid var(--border); text-align:center;">
         <a href="/privacy.html" style="color:#1D9E75;">Politică de confidențialitate</a>
+        · <a href="#" onclick="openCookieSettings(); return false;" style="color:#1D9E75;">Setări cookies</a>
         · <a href="mailto:contact@calculatorture.ro" style="color:#1D9E75;">contact@calculatorture.ro</a>
       </p>
     </section>
@@ -740,9 +772,13 @@
     <button id="email-capture-close" class="email-capture-close" onclick="closeEmailCaptureCard()" aria-label="Închide">&#x2715;</button>
     <div id="email-capture-body">
       <p class="email-capture-title">Ți-am calculat tura. 👋</p>
-      <p class="email-capture-sub">Lasă-ți emailul și te ținem la curent cu noutățile — funcții noi, îmbunătățiri, și reminderele înainte de tură când le lansăm.</p>
+      <p class="email-capture-sub">Lasă-ți emailul și te anunțăm când apar funcții noi și îmbunătățiri.</p>
       <div id="email-capture-error" class="email-capture-error" style="display:none"></div>
       <input type="email" id="email-capture-input" class="email-capture-input" placeholder="Email" onkeydown="if(event.key==='Enter') submitEmailCapture()" />
+      <label class="consent-check">
+        <input type="checkbox" id="email-capture-consent" />
+        <span>Sunt de acord să primesc emailuri despre noutățile aplicației. Mă pot dezabona oricând. <a href="/privacy.html" target="_blank" rel="noopener">Detalii</a></span>
+      </label>
       <button class="email-capture-btn" onclick="submitEmailCapture()">Vreau să fiu anunțat</button>
       <p class="email-capture-footnote">Fără spam. Un email când trebuie, atât.</p>
     </div>

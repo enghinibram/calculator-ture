@@ -1365,9 +1365,15 @@ function registerPdfEmail(email) {
 }
 
 async function savePdfEmailToSupabase(email) {
+  // Insert simplu, nu upsert: rolul anon are doar politică de INSERT pe pdf_subscribers,
+  // iar upsert-ul (on_conflict) e refuzat cu 401. Duplicatul (23505) = emailul e deja
+  // în listă → succes. Orice altă eroare doar se loghează: nu blochează exportul PDF.
   try {
-    await sb.from('pdf_subscribers').upsert({ email, registered_at: new Date().toISOString() }, { onConflict: 'email' });
-  } catch(e) { /* non-critical */ }
+    const { error } = await sb.from('pdf_subscribers').insert({ email, registered_at: new Date().toISOString() });
+    if (error && error.code !== '23505') console.error('Eroare salvare email PDF:', error);
+  } catch (err) {
+    console.error('Eroare salvare email PDF:', err);
+  }
 }
 
 function tryExportPdf() {
@@ -1409,7 +1415,10 @@ async function confirmPdfEmail() {
     return;
   }
   registerPdfEmail(email);
-  await savePdfEmailToSupabase(email);
+  // Lista pdf_subscribers e pentru noutăți: salvăm emailul doar cu acordul bifat.
+  // Exportul și perioada gratuită (localStorage) nu depind de căsuță.
+  const consent = document.getElementById('pdf-news-consent');
+  if (consent && consent.checked) await savePdfEmailToSupabase(email);
   closePdfModal();
   generateAndDownloadPdf();
 }
@@ -1468,6 +1477,13 @@ async function submitEmailCapture() {
 
   if (!isValidEmail(email)) {
     errEl.textContent = 'Te rog introdu un email valid.';
+    errEl.style.display = 'block';
+    return;
+  }
+  // Acordul e obligatoriu: lista email_leads e doar pentru noutăți
+  const consent = document.getElementById('email-capture-consent');
+  if (!consent || !consent.checked) {
+    errEl.textContent = 'Bifează acordul ca să te putem anunța.';
     errEl.style.display = 'block';
     return;
   }

@@ -884,6 +884,21 @@ select:focus { outline: none; border-color: var(--accent); }
   margin-bottom: 8px;
 }
 .email-capture-input:focus { border-color: var(--accent); }
+/* Căsuță de acord pentru emailuri (pop-up-ul de după calcul și cel de export PDF) */
+.consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 0 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+.consent-check input { margin: 2px 0 0; flex-shrink: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+.consent-check a { color: var(--accent); }
+
 .email-capture-btn {
   width: 100%;
   padding: 10px;
